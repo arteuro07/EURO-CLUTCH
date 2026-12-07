@@ -78,24 +78,29 @@ class MainActivity : Activity() {
         root.addView(Ui.choiceRow(this, Prefs.BUFFERS.map { "$it s" },
             Prefs.getInt(this, "buffer", 1)) { Prefs.putInt(this, "buffer", it) })
 
+        section(root, "CLIP ⚡ : secondes enregistrées APRÈS le tap")
+        root.addView(Ui.choiceRow(this, Prefs.POSTS.map { "$it s" },
+            Prefs.getInt(this, "post", 1)) { Prefs.putInt(this, "post", it) })
+
         section(root, "OPTIONS")
         switchRow(root, "Format HEVC (fichiers plus légers)", "hevc", false)
         switchRow(root, "Enregistrer le micro", "mic", true)
         switchRow(root, "Détection auto des moments forts", "auto", true)
-        switchRow(root, "Bulle flottante", "bubble", true)
+        switchRow(root, "Témoin flottant (point rouge = REC)", "bubble", true)
+        switchRow(root, "Témoin cliquable (risque de taps accidentels en jeu)", "bubble_touch", false)
 
         section(root, "VOLUMES")
         gainRow(root, "Son du jeu", "gain_game")
         gainRow(root, "Micro", "gain_mic")
 
         startBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        startBox.addView(Ui.button(this, "DÉMARRER (BLACK BOX)", Ui.PURPLE) { begin(false) })
-        startBox.addView(Ui.button(this, "DÉMARRER + REC", Ui.RED) { begin(true) })
+        startBox.addView(Ui.button(this, "▶ DÉMARRER + REC (match complet)", Ui.RED) { begin(true) })
+        startBox.addView(Ui.button(this, "Démarrer sans REC (BLACK BOX seule)", Ui.PURPLE) { begin(false) })
         root.addView(startBox)
 
         recBtn = Ui.button(this, "● REC", Ui.RED) { sendAction(CaptureService.ACTION_REC) }
         root.addView(recBtn)
-        root.addView(Ui.button(this, "⚡ SAUVER LES DERNIÈRES SECONDES", Ui.ORANGE) {
+        root.addView(Ui.button(this, "⚡ CLIP (avant + après le tap)", Ui.ORANGE) {
             sendAction(CaptureService.ACTION_CLIP)
         }.also { it.tag = "live" })
         root.addView(Ui.button(this, "★ MARQUEUR", 0xFF3B82F6.toInt()) {

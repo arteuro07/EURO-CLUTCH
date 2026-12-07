@@ -2,6 +2,15 @@
 
 Enregistreur de gameplay Android natif (Free Fire en priorité) : capture matérielle, audio du jeu + micro, BLACK BOX, marqueurs de moments forts, montage vertical 9:16 pour TikTok.
 
+## v0.3.3
+- Zéro tap pendant le jeu : un seul REC pour tout le match, moments forts détectés automatiquement, montage après la partie
+- Le témoin flottant est un simple point non cliquable (plus de REC/clip déclenchés par accident) ; option pour le rendre cliquable
+
+## v0.3.2
+- Clip ⚡ : enregistre les secondes AVANT le tap (BLACK BOX) et 5/10/20 s APRÈS, pour ne plus couper la fin de l'action
+- Plus de doublons : pendant un REC, ⚡ pose un marqueur au lieu de créer un second fichier ; un second tap pendant la sauvegarde est ignoré
+- Mises à jour : clé de signature fixe et numéro de version automatique
+
 ## v0.3
 - Montage TikTok 9:16 avec fond flouté : le jeu reste net au centre dans ses vraies proportions, flou en haut et en bas
 - Trois styles au choix : fond flouté, recadré plein écran, bandes noires

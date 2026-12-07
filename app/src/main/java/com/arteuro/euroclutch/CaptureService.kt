@@ -100,7 +100,7 @@ class CaptureService : Service(), Engine.Callback {
                     override fun onClip() { engine?.saveReplay() }
                     override fun onMark() { engine?.addMarker(false) }
                     override fun onStop() { shutdown() }
-                }).also {
+                }, Prefs.getBool(this, "bubble_touch", false)).also {
                     it.show()
                     it.setRec(recOn)
                 }
@@ -149,6 +149,7 @@ class CaptureService : Service(), Engine.Callback {
             gameGain = Prefs.getInt(this, "gain_game", 100) / 100f,
             micGain = Prefs.getInt(this, "gain_mic", 100) / 100f,
             bufferSec = Prefs.BUFFERS[bufIdx],
+            postSec = Prefs.POSTS[Prefs.getInt(this, "post", 1).coerceIn(0, Prefs.POSTS.size - 1)],
             autoMark = Prefs.getBool(this, "auto", true),
             startRec = rec
         )

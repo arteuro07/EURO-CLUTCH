@@ -16,7 +16,12 @@ import android.widget.TextView
 import kotlin.math.abs
 
 /** Bulle flottante : tap sur E pour déplier REC / CLIP / MARQUEUR / STOP. Glisser pour déplacer. */
-class Overlay(private val ctx: Context, private val a: Actions) {
+class Overlay(
+    private val ctx: Context,
+    private val a: Actions,
+    /** false = simple témoin (point), impossible à toucher : aucun tap accidentel en jeu. */
+    private val touchable: Boolean = false
+) {
 
     interface Actions {
         fun onRec()
@@ -70,7 +75,8 @@ class Overlay(private val ctx: Context, private val a: Actions) {
     fun show() {
         if (root != null || !Settings.canDrawOverlays(ctx)) return
 
-        val b = circle("E", Ui.PURPLE, 38, null).apply { alpha = 0.55f }
+        val b = circle(if (touchable) "E" else "", Ui.PURPLE, if (touchable) 38 else 14, null)
+            .apply { alpha = if (touchable) 0.55f else 0.45f }
         val rec = circle("●", Ui.RED, 42) { a.onRec() }
         val clip = circle("⚡", Ui.ORANGE, 42) { a.onClip() }
         val mark = circle("★", 0xFF3B82F6.toInt(), 42) { a.onMark() }
@@ -95,11 +101,13 @@ class Overlay(private val ctx: Context, private val a: Actions) {
             addView(p)
         }
 
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            (if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            flags,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
