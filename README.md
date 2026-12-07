@@ -2,6 +2,10 @@
 
 Enregistreur de gameplay Android natif (Free Fire en priorité) : capture matérielle, audio du jeu + micro, BLACK BOX, marqueurs de moments forts, montage vertical 9:16 pour TikTok.
 
+## v0.3
+- Montage TikTok 9:16 avec fond flouté : le jeu reste net au centre dans ses vraies proportions, flou en haut et en bas
+- Trois styles au choix : fond flouté, recadré plein écran, bandes noires
+
 ## v0.2
 - Moteur MediaCodec (H.264 ou HEVC) + MediaMuxer, encodage 100 % matériel
 - Profils : FLUIDE 720p30, ÉQUILIBRÉ 720p60, HD 1080p60 (CBR, priorité temps réel)
@@ -20,7 +24,6 @@ Enregistreur de gameplay Android natif (Free Fire en priorité) : capture matér
 
 ## Roadmap
 - Lecture du kill-feed (ML Kit) pour la détection de clutch
-- Fond flouté pour le montage 9:16
 - Sous-titres et musique
 - Synchronisation Cloudflare (R2 / dashboard)
 

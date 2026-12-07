@@ -2,6 +2,7 @@ package com.arteuro.euroclutch
 
 import android.content.ContentValues
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.GaussianBlurWithFrameOverlaid
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -62,15 +64,57 @@ class Montage(private val ctx: Context) {
         return out
     }
 
+    /** Rapport hauteur / largeur de la vidéo telle qu'affichée (0.5625 pour du 16:9 paysage). */
+    private fun aspect(src: Uri): Float {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(ctx, src)
+            val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toFloatOrNull() ?: 0f
+            val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toFloatOrNull() ?: 0f
+            val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull() ?: 0
+            val dw = if (rot == 90 || rot == 270) h else w
+            val dh = if (rot == 90 || rot == 270) w else h
+            if (dw > 0f && dh > 0f) dh / dw else 0.5625f
+        } catch (_: Exception) {
+            0.5625f
+        } finally {
+            try { r.release() } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * style 0 : fond flouté (jeu net au centre, flou en haut et en bas)
+     * style 1 : recadré plein écran (centre)
+     * style 2 : complet avec bandes noires
+     */
     fun export(
-        src: Uri, segs: List<LongArray>, crop: Boolean,
+        src: Uri, segs: List<LongArray>, style: Int,
         onProgress: (Int) -> Unit, onDone: (Uri?, String?) -> Unit
     ) {
         val main = Handler(Looper.getMainLooper())
         val out = File(ctx.cacheDir, "montage_${System.currentTimeMillis()}.mp4")
 
-        val layout = if (crop) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-        else Presentation.LAYOUT_SCALE_TO_FIT
+        val ratio = aspect(src)
+        val blur = style == 0 && ratio < 1f
+        val layout = if (style == 2) Presentation.LAYOUT_SCALE_TO_FIT
+        else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+
+        // Fond flouté : l'image est étirée sur tout le cadre 9:16, puis l'effet superpose
+        // une copie nette remise à sa vraie proportion (largeur 100 %, hauteur = ratio * 1080 / 1920).
+        fun videoEffects(): List<Effect> =
+            if (blur) {
+                val sharpY = (1080f * ratio / 1920f).coerceIn(0.1f, 1f)
+                listOf(
+                    Presentation.createForWidthAndHeight(
+                        1080, 1920, Presentation.LAYOUT_STRETCH_TO_FIT),
+                    GaussianBlurWithFrameOverlaid(20f, 1f, sharpY)
+                )
+            } else {
+                listOf(Presentation.createForWidthAndHeight(1080, 1920, layout))
+            }
 
         val items = segs.map { seg ->
             val clipping = MediaItem.ClippingConfiguration.Builder()
@@ -81,7 +125,7 @@ class Montage(private val ctx: Context) {
             EditedMediaItem.Builder(mi)
                 .setEffects(Effects(
                     emptyList<AudioProcessor>(),
-                    listOf<Effect>(Presentation.createForWidthAndHeight(1080, 1920, layout))
+                    videoEffects()
                 ))
                 .build()
         }

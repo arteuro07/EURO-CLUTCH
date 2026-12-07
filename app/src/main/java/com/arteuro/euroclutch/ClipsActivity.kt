@@ -110,12 +110,16 @@ class ClipsActivity : Activity() {
     private fun chooseStyle(c: Clip) {
         AlertDialog.Builder(this)
             .setTitle("Style vertical")
-            .setItems(arrayOf("Recadré plein écran (centre)", "Complet avec bandes noires")) { _, i ->
-                runMontage(c, i == 0)
+            .setItems(arrayOf(
+                "Fond flouté (recommandé)",
+                "Recadré plein écran (centre)",
+                "Complet avec bandes noires"
+            )) { _, i ->
+                runMontage(c, i)
             }.show()
     }
 
-    private fun runMontage(c: Clip, crop: Boolean) {
+    private fun runMontage(c: Clip, style: Int) {
         val marks = Markers.get(this, c.name)
         val montage = Montage(this)
         val segs = montage.plan(c.durationMs, marks)
@@ -128,7 +132,7 @@ class ClipsActivity : Activity() {
         val dlg = AlertDialog.Builder(this)
             .setTitle("Montage en cours").setView(info).setCancelable(false).create()
         dlg.show()
-        montage.export(c.uri, segs, crop,
+        montage.export(c.uri, segs, style,
             { p -> info.text = "$intro · $total s\n$p %" }
         ) { uri, err ->
             dlg.dismiss()
