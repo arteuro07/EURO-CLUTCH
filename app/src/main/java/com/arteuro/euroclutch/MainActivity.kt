@@ -11,6 +11,7 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -29,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var heroHint: TextView
     private lateinit var micBtn: Button
     private lateinit var overlayBtn: Button
+    private lateinit var batteryBtn: Button
     private lateinit var liveRow: LinearLayout
     private lateinit var idleLink: TextView
     private lateinit var settings: LinearLayout
@@ -74,8 +76,17 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")))
         }.apply { setTextColor(Color.BLACK) }
+        batteryBtn = Ui.button(this, "⚠  Autoriser l'arrière-plan (batterie)", Ui.ORANGE) {
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                openAppSettings()
+            }
+        }.apply { setTextColor(Color.BLACK) }
         root.addView(micBtn)
         root.addView(overlayBtn)
+        root.addView(batteryBtn)
 
         // ---- gros bouton REC / STOP
         hero = TextView(this).apply {
@@ -134,6 +145,18 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
+
+        val cardKeep = Ui.card(this)
+        section(cardKeep, "GARDER L'APP ACTIVE EN ARRIÈRE-PLAN")
+        cardKeep.addView(Ui.label(this,
+            "1. Verrouille l'app dans les apps récentes (cadenas ou épingle)\n" +
+            "2. Batterie : « Sans restriction »\n" +
+            "3. Autorise le démarrage automatique",
+            12f, Color.LTGRAY))
+        cardKeep.addView(Ui.button(this, "Ouvrir les réglages de l'app", Ui.CARD) {
+            openAppSettings()
+        })
+        settings.addView(cardKeep)
 
         val cardQuality = Ui.card(this)
         section(cardQuality, "QUALITÉ")
@@ -228,6 +251,19 @@ class MainActivity : Activity() {
     private fun hasAudio() =
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    private fun ignoringBattery(): Boolean = try {
+        (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+    } catch (_: Exception) {
+        true
+    }
+
+    private fun openAppSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")))
+        } catch (_: Exception) {}
+    }
+
     private fun setStatus(text: String, color: Int) {
         Ui.paintPill(this, statusPill, text, color)
     }
@@ -253,6 +289,7 @@ class MainActivity : Activity() {
         else "1 tap avant la partie. Rien à toucher pendant le jeu."
         micBtn.visibility = if (hasAudio()) View.GONE else View.VISIBLE
         overlayBtn.visibility = if (Settings.canDrawOverlays(this)) View.GONE else View.VISIBLE
+        batteryBtn.visibility = if (ignoringBattery()) View.GONE else View.VISIBLE
         liveRow.visibility = if (on) View.VISIBLE else View.GONE
         idleLink.visibility = if (on) View.GONE else View.VISIBLE
     }

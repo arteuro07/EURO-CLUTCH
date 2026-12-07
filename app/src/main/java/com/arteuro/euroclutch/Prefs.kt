@@ -11,6 +11,7 @@ object Prefs {
         Profile("HD\n1080p · 60", 1920, 60, 10_000_000)
     )
     val BUFFERS = listOf(15, 30, 60, 90)
+    val POSTS = listOf(5, 10, 20)
 
     private fun sp(c: Context) =
         c.getSharedPreferences("euro_clutch", Context.MODE_PRIVATE)

@@ -2,6 +2,13 @@
 
 Enregistreur de gameplay Android natif (Free Fire en priorité) : capture matérielle, audio du jeu + micro, BLACK BOX, marqueurs de moments forts, montage vertical 9:16 pour TikTok.
 
+## v0.4.2
+- Correctif « pas de clip » : le fichier REC ne dépend plus du son du jeu pour être créé (amorce audio + attente limitée à 3 s)
+- Témoin plus visible : point de 22 dp quasi opaque, rouge pendant un REC
+
+## v0.4.1
+- Anti-fermeture en arrière-plan : verrou de réveil pendant la session, demande d'exclusion de l'optimisation batterie, service qui survit à la fermeture de l'app, guide des réglages constructeur dans l'app
+
 ## v0.4.0
 - Nouveau design : écran principal centré sur un gros bouton REC / STOP, pastille d'état (PRÊT / REC EN COURS), réglages repliés dans des cartes, liste de clips en cartes
 

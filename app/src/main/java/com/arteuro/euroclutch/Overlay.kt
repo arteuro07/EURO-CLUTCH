@@ -75,8 +75,8 @@ class Overlay(
     fun show() {
         if (root != null || !Settings.canDrawOverlays(ctx)) return
 
-        val b = circle(if (touchable) "E" else "", Ui.PURPLE, if (touchable) 38 else 14, null)
-            .apply { alpha = if (touchable) 0.55f else 0.45f }
+        val b = circle(if (touchable) "E" else "", Ui.PURPLE, if (touchable) 38 else 22, null)
+            .apply { alpha = if (touchable) 0.55f else 0.9f }
         val rec = circle("●", Ui.RED, 42) { a.onRec() }
         val clip = circle("⚡", Ui.ORANGE, 42) { a.onClip() }
         val mark = circle("★", 0xFF3B82F6.toInt(), 42) { a.onMark() }
@@ -174,7 +174,7 @@ class Overlay(
         bubble?.alpha = 1f
         main.removeCallbacks(restore)
         main.postDelayed({
-            bubble?.alpha = 0.55f
+            bubble?.alpha = if (touchable) 0.55f else 0.9f
             paintBubble()
         }, 700)
     }

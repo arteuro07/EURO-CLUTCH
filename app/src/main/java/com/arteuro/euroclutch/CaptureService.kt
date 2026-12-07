@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.widget.Toast
@@ -50,6 +51,26 @@ class CaptureService : Service(), Engine.Callback {
     private var overlay: Overlay? = null
     private var recOn = false
     private var statusLine = "prêt"
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** Garde le processeur éveillé pendant la session (écran éteint, jeu en avant-plan). */
+    private fun acquireWake() {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "euroclutch:capture").apply {
+                setReferenceCounted(false)
+                acquire(4 * 60 * 60 * 1000L) // sécurité : relâché au bout de 4 h au plus
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseWake() {
+        try {
+            val w = wakeLock
+            if (w != null && w.isHeld) w.release()
+        } catch (_: Exception) {}
+        wakeLock = null
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -95,6 +116,7 @@ class CaptureService : Service(), Engine.Callback {
             engine = e
             e.start()
             running = true
+            acquireWake()
             recOn = e.isRecording
             statusLine = if (recOn) "enregistrement" else "tampon actif"
 
@@ -254,6 +276,7 @@ class CaptureService : Service(), Engine.Callback {
         projection = null
         running = false
         recording = false
+        releaseWake()
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         stopSelf()
     }
@@ -268,6 +291,7 @@ class CaptureService : Service(), Engine.Callback {
             projection = null
         }
         running = false
+        releaseWake()
         super.onDestroy()
     }
 }

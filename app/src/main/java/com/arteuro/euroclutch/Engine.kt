@@ -30,6 +30,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -59,6 +60,7 @@ class Engine(
         val gameGain: Float,
         val micGain: Float,
         val bufferSec: Int,
+        val postSec: Int,
         val autoMark: Boolean,
         val startRec: Boolean
     )
@@ -81,9 +83,10 @@ class Engine(
     private val lock = Any()
     private val ring = ArrayDeque<Sample>()
     private val markersUs = ArrayList<Long>()
-    private val io = Executors.newSingleThreadExecutor()
+    private val io = Executors.newSingleThreadScheduledExecutor()
 
     @Volatile private var running = false
+    @Volatile private var pendingSave = false
     private var videoCodec: MediaCodec? = null
     private var audioCodec: MediaCodec? = null
     private var display: VirtualDisplay? = null
@@ -110,6 +113,7 @@ class Engine(
     private var recT0 = 0L
     private var vTrack = -1
     private var aTrack = -1
+    private var recWaitFrom = -1L
 
     val isRecording: Boolean get() = synchronized(lock) { wantRec }
 
@@ -171,6 +175,7 @@ class Engine(
         synchronized(lock) {
             if (wantRec) return
             wantRec = true
+            recWaitFrom = -1L
         }
         requestKeyframe()
         cb.onRec(true)
@@ -195,22 +200,55 @@ class Engine(
         cb.onMarker(auto)
     }
 
-    /** Sauve les dernières secondes du tampon BLACK BOX dans un nouveau fichier. */
+    /**
+     * Clip BLACK BOX : les dernières secondes avant le tap + postSec secondes après.
+     * Pendant un REC, le fichier contient déjà tout : on pose un marqueur au lieu de
+     * créer un second fichier du même moment (doublon).
+     */
     fun saveReplay() {
-        val snap: List<Sample>
-        val vf: MediaFormat?
-        val af: MediaFormat?
-        val marks: List<Long>
-        synchronized(lock) {
-            snap = ring.toList()
-            vf = videoFormat
-            af = audioFormat
-            marks = markersUs.toList()
+        if (isRecording) {
+            addMarker(false)
+            cb.onInfo("REC en cours : marqueur posé (le fichier contient déjà tout)")
+            return
         }
+        var busy = false
+        synchronized(lock) {
+            busy = pendingSave
+            pendingSave = true
+        }
+        if (busy) {
+            cb.onInfo("Un clip est déjà en cours de sauvegarde")
+            return
+        }
+        val pressUs = nowUs()
+        cb.onInfo("Clip : encore ${cfg.postSec} s puis sauvegarde")
         try {
-            io.execute { writeClip(snap, vf, af, marks) }
+            io.schedule(Runnable { finishReplay(pressUs) }, cfg.postSec.toLong(), TimeUnit.SECONDS)
         } catch (_: Exception) {
+            pendingSave = false
             cb.onInfo("Sauvegarde impossible")
+        }
+    }
+
+    private fun finishReplay(pressUs: Long) {
+        try {
+            val snap: List<Sample>
+            val vf: MediaFormat?
+            val af: MediaFormat?
+            val marks: List<Long>
+            synchronized(lock) {
+                snap = ring.toList()
+                vf = videoFormat
+                af = audioFormat
+                marks = markersUs.toList()
+            }
+            writeClip(
+                snap, vf, af, marks,
+                pressUs - cfg.bufferSec * 1_000_000L,
+                pressUs + cfg.postSec * 1_000_000L
+            )
+        } finally {
+            pendingSave = false
         }
     }
 
@@ -410,6 +448,26 @@ class Engine(
             return
         }
 
+        // Amorce l'encodeur audio avec un instant de silence : son format est connu tout de
+        // suite, même si la capture du son du jeu n'envoie rien au début.
+        try {
+            val pi = codec.dequeueInputBuffer(50_000)
+            if (pi >= 0) {
+                val ib = codec.getInputBuffer(pi)
+                if (ib != null) {
+                    ib.clear()
+                    ib.put(ByteArray(chunk * 4), 0, chunk * 4)
+                    codec.queueInputBuffer(pi, 0, chunk * 4, nowUs() - 100_000L, 0)
+                }
+            }
+            var tries = 0
+            while (audioFormat == null && tries < 40 && running) {
+                drainAudio(codec, info)
+                if (audioFormat == null) Thread.sleep(10)
+                tries++
+            }
+        } catch (_: Exception) {}
+
         var total = 0L
         var anchor = -1L
         var firstPts = -1L
@@ -547,7 +605,7 @@ class Engine(
     }
 
     private fun trim() {
-        val maxUs = cfg.bufferSec * 1_000_000L + 1_500_000L
+        val maxUs = (cfg.bufferSec + cfg.postSec) * 1_000_000L + 1_500_000L
         val newest = ring.last().pts
         while (ring.size > 1 && newest - ring.first().pts > maxUs) ring.removeFirst()
         if (!wantRec && ring.isNotEmpty()) {
@@ -586,7 +644,8 @@ class Engine(
             val f = newVideoFile("EURO")
             val m = MediaMuxer(f.second.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             vTrack = m.addTrack(videoFormat!!)
-            aTrack = if (audioEnabled) m.addTrack(audioFormat!!) else -1
+            val af = audioFormat
+            aTrack = if (audioEnabled && af != null) m.addTrack(af) else -1
             m.start()
             muxer = m
             pfd = f.second
@@ -606,7 +665,14 @@ class Engine(
     private fun writeToFile(s: Sample) {
         if (muxer == null) {
             if (!s.key) return
-            if (videoFormat == null || (audioEnabled && audioFormat == null)) return
+            if (videoFormat == null) return
+            // Attend le format audio, mais jamais plus de 3 s : sinon le fichier ne serait
+            // jamais créé (ou commencerait en retard) si la capture du son du jeu reste muette.
+            if (audioEnabled && audioFormat == null) {
+                if (recWaitFrom < 0) recWaitFrom = s.pts
+                if (s.pts - recWaitFrom < 3_000_000L) return
+            }
+            recWaitFrom = -1L
             if (!openMuxer(s.pts)) return
         }
         if (s.pts < recT0) return
@@ -649,8 +715,13 @@ class Engine(
         aTrack = -1
     }
 
-    private fun writeClip(snap: List<Sample>, vf: MediaFormat?, af: MediaFormat?, marks: List<Long>) {
-        val first = snap.indexOfFirst { it.key }
+    private fun writeClip(
+        snap: List<Sample>, vf: MediaFormat?, af: MediaFormat?, marks: List<Long>,
+        lowUs: Long, highUs: Long
+    ) {
+        // départ : dernière image clé avant la borne basse (sinon la première disponible)
+        var first = snap.indexOfLast { it.key && it.pts <= lowUs }
+        if (first < 0) first = snap.indexOfFirst { it.key }
         if (vf == null || first < 0) {
             cb.onInfo("Rien à sauver pour l'instant")
             return
@@ -671,7 +742,7 @@ class Engine(
             m.start()
             val info = MediaCodec.BufferInfo()
             for (s in snap) {
-                if (s.pts < t0) continue
+                if (s.pts < t0 || s.pts > highUs) continue
                 val track = if (s.video) vt else at
                 if (track < 0) continue
                 info.set(0, s.data.size, s.pts - t0, s.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME)
@@ -683,7 +754,8 @@ class Engine(
             p.close()
             p = null
             markReady(uri)
-            Markers.put(ctx, name, marks.filter { it >= t0 }.map { (it - t0) / 1000L })
+            Markers.put(ctx, name,
+                marks.filter { it >= t0 && it <= highUs }.map { (it - t0) / 1000L })
             cb.onSaved(name, true)
         } catch (e: Exception) {
             try { m?.release() } catch (_: Exception) {}
