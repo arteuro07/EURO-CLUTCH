@@ -11,8 +11,29 @@ android {
         applicationId = "com.arteuro.euroclutch"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0"
+        // Monte à chaque build GitHub : l'APK suivant peut toujours remplacer le précédent.
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "0.3.1"
+    }
+
+    // Clé de signature fixe : sans elle, chaque build GitHub est signé avec une clé
+    // différente et Android refuse la mise à jour (conflit avec l'ancienne version).
+    signingConfigs {
+        create("euro") {
+            storeFile = file("euro-clutch.keystore")
+            storePassword = "euroclutch"
+            keyAlias = "euro"
+            keyPassword = "euroclutch"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("euro")
+        }
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("euro")
+        }
     }
 
     compileOptions {
