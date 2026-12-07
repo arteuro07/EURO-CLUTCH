@@ -38,6 +38,10 @@ class CaptureService : Service(), Engine.Callback {
 
         @Volatile
         var running = false
+
+        /** true pendant qu'un fichier REC est en cours d'écriture (sert à l'écran principal). */
+        @Volatile
+        var recording = false
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -158,6 +162,7 @@ class CaptureService : Service(), Engine.Callback {
     // ------------------------------------------------------------------ callbacks moteur
 
     override fun onRec(on: Boolean) {
+        recording = on
         main.post {
             recOn = on
             statusLine = if (on) "enregistrement" else "tampon actif"
@@ -248,6 +253,7 @@ class CaptureService : Service(), Engine.Callback {
         try { projection?.stop() } catch (_: Exception) {}
         projection = null
         running = false
+        recording = false
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         stopSelf()
     }

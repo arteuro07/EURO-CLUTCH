@@ -41,6 +41,8 @@ class ClipsActivity : Activity() {
             gravity = Gravity.CENTER
         }
         list = ListView(this)
+        list.divider = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        list.dividerHeight = Ui.dp(this, 10)
         root.addView(list, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(empty)
@@ -88,6 +90,9 @@ class ClipsActivity : Activity() {
                 val v = super.getView(position, convertView, parent) as TextView
                 v.setTextColor(Color.WHITE)
                 v.textSize = 13f
+                v.background = Ui.bg(Ui.CARD, Ui.dp(this@ClipsActivity, 14).toFloat())
+                val pad = Ui.dp(this@ClipsActivity, 14)
+                v.setPadding(pad, pad, pad, pad)
                 return v
             }
         }
