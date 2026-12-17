@@ -2,6 +2,13 @@ name: Deploy EURO CLUTCH PRO VFX to Cloudflare
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'wrangler.jsonc'
+      - '.github/workflows/deploy-cloudflare.yml'
 
 permissions:
   contents: read
