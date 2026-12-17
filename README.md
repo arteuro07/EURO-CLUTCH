@@ -12,11 +12,11 @@
 - FFmpeg : recadrage 9:16, étalonnage, contours néon, vignettage, débruitage et encodage.
 
 ## Configuration
-Créer un bucket R2 \`euro-clutch-media\`. Déployer le Worker avec Workers Static Assets. Configurer les secrets Worker \`GITHUB_TOKEN\` (token GitHub autorisé à déclencher les workflows du dépôt) et \`RENDER_SECRET\` (secret aléatoire fort). Variable Worker : \`GITHUB_REPOSITORY=arteuro07/EURO-CLUTCH\`.
+Créer un bucket R2 nommé euro-clutch-media. Déployer le Worker avec Workers Static Assets. Configurer les secrets Worker GITHUB_TOKEN (token GitHub autorisé à déclencher les workflows du dépôt) et RENDER_SECRET (secret aléatoire fort). Variable Worker : GITHUB_REPOSITORY=arteuro07/EURO-CLUTCH.
 
-Configurer les secrets GitHub Actions \`PRO_VFX_WORKER_URL\` (URL HTTPS du Worker) et \`PRO_VFX_RENDER_SECRET\` (même valeur que le secret Worker \`RENDER_SECRET\`).
+Configurer les secrets GitHub Actions PRO_VFX_WORKER_URL (URL HTTPS du Worker) et PRO_VFX_RENDER_SECRET (même valeur que le secret Worker RENDER_SECRET).
 
-Protéger le site avec Cloudflare Access avant exposition publique : les imports déclenchent des calculs GitHub. Déployer ensuite le Worker et le bucket R2.
+Protéger l'interface avec Cloudflare Access avant exposition publique. Configurer une règle Access pour protéger le site et les routes /api/*, mais laisser /internal/* en bypass Access : ces routes sont protégées par le secret RENDER_SECRET et utilisées uniquement par GitHub Actions. Ne jamais exposer le secret dans le navigateur.
 
 ## Utilisation
 Ouvrir l'URL du Worker sur Android, choisir une vidéo puis lancer le rendu. Le Worker stocke la source dans R2 et déclenche GitHub Actions. Le moteur analyse les séquences et rend le montage vertical. Le fichier final est ensuite récupérable depuis le navigateur.
@@ -28,4 +28,4 @@ Ouvrir l'URL du Worker sur Android, choisir une vidéo puis lancer le rendu. Le 
 - SAM 2, les passes 3D Blender et RIFE ne sont pas encore intégrés au rendu actif.
 - Les vidéos sont conservées dans R2 ; configurer une règle de cycle de vie pour leur expiration.
 
-Le moteur est dans \`pro-vfx/\`. Le frontend est dans \`public/\`, l'API dans \`src/worker.js\`, la configuration Cloudflare dans \`wrangler.jsonc\`.
+Le moteur est dans pro-vfx/. Le frontend est dans public/, l'API dans src/worker.js, la configuration Cloudflare dans wrangler.jsonc.
