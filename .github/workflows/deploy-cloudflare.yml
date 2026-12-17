@@ -29,10 +29,10 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GITHUB_DISPATCH_TOKEN: ${{ secrets.GITHUB_DISPATCH_TOKEN }}
+          GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
           PRO_VFX_RENDER_SECRET: ${{ secrets.PRO_VFX_RENDER_SECRET }}
         run: |
-          test -n "$GITHUB_DISPATCH_TOKEN" || { echo "Missing GITHUB_DISPATCH_TOKEN"; exit 1; }
+          test -n "$GH_DISPATCH_TOKEN" || { echo "Missing GH_DISPATCH_TOKEN"; exit 1; }
           test -n "$PRO_VFX_RENDER_SECRET" || { echo "Missing PRO_VFX_RENDER_SECRET"; exit 1; }
-          printf '%s' "$GITHUB_DISPATCH_TOKEN" | npx wrangler secret put GITHUB_TOKEN
+          printf '%s' "$GH_DISPATCH_TOKEN" | npx wrangler secret put GITHUB_TOKEN
           printf '%s' "$PRO_VFX_RENDER_SECRET" | npx wrangler secret put RENDER_SECRET
