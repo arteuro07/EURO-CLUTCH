@@ -1,5 +1,6 @@
 const file=document.querySelector("#file"),drop=document.querySelector("#drop"),start=document.querySelector("#start"),nameEl=document.querySelector("#filename"),job=document.querySelector("#job"),title=document.querySelector("#jobTitle"),statusText=document.querySelector("#statusText"),bar=document.querySelector("#bar"),download=document.querySelector("#download");
 let selected=null,pollTimer=null,uploadRequest=null;
+const ACTIVE_JOB_KEY="euro_clutch_active_job_v1";
 const MAX_BYTES=80*1024*1024;
 file.addEventListener("change",()=>setFile(file.files[0]));
 function setFile(f){
@@ -51,6 +52,7 @@ start.addEventListener("click",async()=>{
  try{
   const data=await uploadWithProgress(selected);
   if(!data.id)throw new Error(data.error||"Réponse serveur invalide : identifiant de rendu absent.");
+  localStorage.setItem(ACTIVE_JOB_KEY,data.id);
   title.textContent="Rendu en cours";statusText.textContent="Vidéo reçue · job "+data.id+" · analyse puis rendu cinéma";bar.style.width="94%";
   poll(data.id);
  }catch(e){
@@ -66,15 +68,24 @@ async function poll(id){
   if(!r.ok)throw new Error(d.error||("Erreur HTTP "+r.status+" lors de la vérification du rendu"));
   if(d.status==="done"){
    title.textContent="Rendu terminé";statusText.textContent="Master cinéma prêt · "+(d.output_bytes/1048576).toFixed(1)+" Mo";
-   bar.style.width="100%";download.href="/api/jobs/"+id+"/result";download.classList.remove("hidden");return;
+   bar.style.width="100%";download.href="/api/jobs/"+id+"/result";download.classList.remove("hidden");localStorage.removeItem(ACTIVE_JOB_KEY);return;
   }
-  if(d.status==="failed")throw new Error(d.error||"Le moteur de rendu a échoué.");
+  if(d.status==="failed"){localStorage.removeItem(ACTIVE_JOB_KEY);throw new Error(d.error||"Le moteur de rendu a échoué.");}
   const pct=d.status==="queued"?95:d.status==="processing"?97:94;
   bar.style.width=pct+"%";
   statusText.textContent=d.status==="queued"?"Vidéo stockée · en attente du moteur GitHub Actions…":"Analyse optique et rendu cinéma sur GitHub Actions…";
   pollTimer=setTimeout(()=>poll(id),5000);
  }catch(e){
-  title.textContent="Suivi interrompu";statusText.textContent=e.message||"Impossible de vérifier le statut.";
-  start.disabled=false;
+  title.textContent="Suivi temporairement indisponible";statusText.textContent=(e.message||"Vérification impossible.")+" · nouvelle tentative automatique dans 8 s.";
+  pollTimer=setTimeout(()=>poll(id),8000);
  }
 }
+
+// Reprendre automatiquement le suivi après actualisation ou réouverture du navigateur.
+(function restoreActiveJob(){
+ const id=localStorage.getItem(ACTIVE_JOB_KEY);
+ if(!id)return;
+ job.classList.remove("hidden");download.classList.add("hidden");start.disabled=true;
+ title.textContent="Reprise du rendu en cours";statusText.textContent="Retrouvé · reconnexion au suivi du job "+id+"…";bar.style.width="94%";
+ poll(id);
+})();
