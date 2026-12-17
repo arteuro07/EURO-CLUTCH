@@ -19,8 +19,20 @@ def probe(path):
     has_audio=any(s["codec_type"]=="audio" for s in d["streams"])
     return duration,int(v.get("width",0)),int(v.get("height",0)),has_audio
 
+def detect_scene_cuts(path):
+    """Detect hard cuts with PySceneDetect; keep OpenCV analysis as fallback."""
+    try:
+        from scenedetect import AdaptiveDetector, detect
+        scenes = detect(str(path), AdaptiveDetector())
+        return sorted({round(scene[0].get_seconds(), 3) for scene in scenes[1:]})
+    except Exception as exc:
+        print(f"PySceneDetect indisponible, analyse OpenCV seule: {exc}", file=sys.stderr)
+        return []
+
 def analyse(path, sample_fps=3):
     duration,w,h,_=probe(path)
+    scene_cuts=detect_scene_cuts(path)
+    print(f"PySceneDetect: {len(scene_cuts)} changements de scène détectés.", flush=True)
     cap=cv2.VideoCapture(str(path))
     fps=cap.get(cv2.CAP_PROP_FPS) or 30
     step=max(1,int(fps/sample_fps))
@@ -59,6 +71,14 @@ def analyse(path, sample_fps=3):
             end=min(duration,times[j]+2.8)
             if end-start>=2.5: windows.append([start,end])
             start=None
+    # Split candidate windows at hard cuts so one selected segment never bridges
+    # two distinct scenes. Keep only useful fragments (>=2.5 s).
+    if scene_cuts:
+        cut_windows=[]
+        for a,b in windows:
+            points=[a]+[c for c in scene_cuts if a+0.35 < c < b-0.35]+[b]
+            cut_windows.extend([[x,y] for x,y in zip(points,points[1:]) if y-x>=2.5])
+        windows=cut_windows
     # Merge nearby windows; keep high scoring moments; total target up to 50 sec.
     merged=[]
     for a,b in windows:
@@ -79,7 +99,8 @@ def analyse(path, sample_fps=3):
         chosen=[[0.0,duration]]
     if not chosen: chosen=[[0,min(duration,30)]]
     return {"duration":duration,"width":w,"height":h,"sample_fps":sample_fps,
-            "threshold":threshold,"segments":[{"start":round(a,3),"end":round(b,3)} for a,b in chosen],
+            "threshold":threshold,"scene_cuts":scene_cuts,
+            "segments":[{"start":round(a,3),"end":round(b,3)} for a,b in chosen],
             "samples":rows}
 
 def make_phonk(path, duration, offset=0.0, bpm=150, sample_rate=44100):
