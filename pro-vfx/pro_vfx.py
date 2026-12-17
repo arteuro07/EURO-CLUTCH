@@ -82,7 +82,7 @@ def analyse(path, sample_fps=3):
     # Merge nearby windows; keep high scoring moments; total target up to 50 sec.
     merged=[]
     for a,b in windows:
-        if merged and a-merged[-1][1] < 2.0: merged[-1][1]=max(merged[-1][1],b)
+        if merged and a-merged[-1][1] < 2.0 and not any(abs(c-a) < 0.4 for c in scene_cuts): merged[-1][1]=max(merged[-1][1],b)
         else: merged.append([a,b])
     ranked=sorted(merged,key=lambda x:float(np.mean([r["score"] for r in rows if x[0]<=r["t"]<=x[1]])),reverse=True)
     chosen=[]; total=0
