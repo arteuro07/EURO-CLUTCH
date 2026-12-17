@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "euro-clutch-pro-vfx",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page"
+  },
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "euro-clutch-media"
+    }
+  ],
+  "vars": {
+    "GITHUB_REPOSITORY": "arteuro07/EURO-CLUTCH"
+  }
+}

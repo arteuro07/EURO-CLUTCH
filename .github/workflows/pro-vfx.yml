@@ -1,0 +1,58 @@
+name: EURO CLUTCH PRO VFX — Web Render
+
+on:
+  repository_dispatch:
+    types: [pro-vfx-job]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pro-vfx-${{ github.event.client_payload.job_id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  cinema-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install media tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install Python dependencies
+        run: pip install -r pro-vfx/requirements.txt
+      - name: Download source from private R2 storage
+        env:
+          JOB_ID: ${{ github.event.client_payload.job_id }}
+          WORKER_URL: ${{ secrets.PRO_VFX_WORKER_URL }}
+          RENDER_SECRET: ${{ secrets.PRO_VFX_RENDER_SECRET }}
+        run: |
+          test -n "$JOB_ID" || { echo "No job id"; exit 1; }
+          test -n "$WORKER_URL" || { echo "Missing PRO_VFX_WORKER_URL"; exit 1; }
+          test -n "$RENDER_SECRET" || { echo "Missing PRO_VFX_RENDER_SECRET"; exit 1; }
+          curl --fail --location --retry 3 --output gameplay.mp4 -H "Authorization: Bearer $RENDER_SECRET" "$WORKER_URL/internal/jobs/$JOB_ID/source"
+          ffprobe -v error -show_entries format=duration -of default=nw=1 gameplay.mp4
+          curl --fail -X POST -H "Authorization: Bearer $RENDER_SECRET" "$WORKER_URL/internal/jobs/$JOB_ID/processing"
+      - name: Run CINEMA VFX engine
+        run: |
+          mkdir -p output
+          python -m py_compile pro-vfx/pro_vfx.py
+          python pro-vfx/pro_vfx.py --input gameplay.mp4 --output output/final.mp4 --quality cinema
+          test -s output/final.mp4
+      - name: Publish final render to R2
+        if: success()
+        env:
+          JOB_ID: ${{ github.event.client_payload.job_id }}
+          WORKER_URL: ${{ secrets.PRO_VFX_WORKER_URL }}
+          RENDER_SECRET: ${{ secrets.PRO_VFX_RENDER_SECRET }}
+        run: |
+          curl --fail --location --retry 3 -X POST --data-binary @output/final.mp4 -H "Authorization: Bearer $RENDER_SECRET" -H "Content-Type: video/mp4" "$WORKER_URL/internal/jobs/$JOB_ID/result"
+      - name: Report render failure
+        if: failure() && github.event_name == 'repository_dispatch'
+        continue-on-error: true
+        env:
+          JOB_ID: ${{ github.event.client_payload.job_id }}
+          WORKER_URL: ${{ secrets.PRO_VFX_WORKER_URL }}
+          RENDER_SECRET: ${{ secrets.PRO_VFX_RENDER_SECRET }}
+        run: |
+          curl --silent --show-error -X POST -H "Authorization: Bearer $RENDER_SECRET" -H "Content-Type: application/json" --data '{"error":"GitHub Actions render failed. Inspect workflow logs."}' "$WORKER_URL/internal/jobs/$JOB_ID/failed"
