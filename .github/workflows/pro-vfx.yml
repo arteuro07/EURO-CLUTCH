@@ -39,7 +39,7 @@ jobs:
 
       - name: Download gameplay
         env:
-          VIDEO_URL: \${{ inputs.video_url }}
+          VIDEO_URL: ${{ inputs.video_url }}
         run: |
           python - <<'PY'
           import os, urllib.request
@@ -68,9 +68,13 @@ jobs:
           ffprobe -v error -show_entries format=duration -of default=nw=1 gameplay.mp4
 
       - name: Run cinematic VFX engine
+        env:
+          OUTPUT_NAME: ${{ inputs.output_name }}
         run: |
           mkdir -p output
-          python pro-vfx/pro_vfx.py --input gameplay.mp4 --output "output/\${{ inputs.output_name }}" --quality cinema
+          NAME="$(basename "$OUTPUT_NAME")"
+          case "$NAME" in *.mp4) ;; *) echo "Le nom de sortie doit finir par .mp4"; exit 1 ;; esac
+          python pro-vfx/pro_vfx.py --input gameplay.mp4 --output "output/$NAME" --quality cinema
 
       - name: Upload final render and edit data
         uses: actions/upload-artifact@v4
