@@ -3,7 +3,6 @@ name: EURO CLUTCH PRO VFX — Web Render
 on:
   repository_dispatch:
     types: [pro-vfx-job]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,6 +32,7 @@ jobs:
           test -n "$RENDER_SECRET" || { echo "Missing PRO_VFX_RENDER_SECRET"; exit 1; }
           curl --fail --location --retry 3 --output gameplay.mp4 -H "Authorization: Bearer $RENDER_SECRET" "$WORKER_URL/internal/jobs/$JOB_ID/source"
           ffprobe -v error -show_entries format=duration -of default=nw=1 gameplay.mp4
+          curl --fail -X POST -H "Authorization: Bearer $RENDER_SECRET" "$WORKER_URL/internal/jobs/$JOB_ID/processing"
       - name: Run CINEMA VFX engine
         run: |
           mkdir -p output
