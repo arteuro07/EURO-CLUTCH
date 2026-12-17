@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """EURO CLUTCH PRO VFX: analyse gameplay, build an OTIO edit, render a cinematic 9:16 cut."""
 from __future__ import annotations
-import argparse, json, math, os, subprocess, sys, tempfile
+import argparse, json, math, os, subprocess, sys, tempfile, wave
 from pathlib import Path
 import cv2
 import numpy as np
@@ -74,15 +74,55 @@ def analyse(path, sample_fps=3):
         total+=length
         if total>=50: break
     chosen.sort()
+    selected=sum(b-a for a,b in chosen)
+    if duration <= 50.0 and selected < duration * 0.72:
+        chosen=[[0.0,duration]]
     if not chosen: chosen=[[0,min(duration,30)]]
     return {"duration":duration,"width":w,"height":h,"sample_fps":sample_fps,
             "threshold":threshold,"segments":[{"start":round(a,3),"end":round(b,3)} for a,b in chosen],
             "samples":rows}
 
+def make_phonk(path, duration, offset=0.0, bpm=150, sample_rate=44100):
+    """Generate an original phonk-inspired instrumental without commercial samples."""
+    n=max(1,int(duration*sample_rate))
+    t=(np.arange(n,dtype=np.float32)/sample_rate)+float(offset)
+    beat=60.0/bpm
+    phase=np.mod(t,beat)
+    audio=np.zeros(n,dtype=np.float32)
+    beat_index=np.floor(t/beat).astype(np.int64)
+    kick_mask=phase < 0.34
+    kt=phase[kick_mask]
+    freq=48.0+95.0*np.exp(-kt*28.0)
+    kick=np.sin(2*np.pi*freq*kt)*np.exp(-kt*10.5)
+    audio[kick_mask]+=0.88*np.tanh(kick*2.8)
+    snare_phase=np.mod(t-beat,2*beat)
+    sm=(snare_phase>=0)&(snare_phase<0.16)&((beat_index%4)==2)
+    if np.any(sm):
+        st=snare_phase[sm]
+        noise=np.random.default_rng(7).standard_normal(np.count_nonzero(sm)).astype(np.float32)
+        audio[sm]+=0.25*noise*np.exp(-st*22)+0.16*np.sin(2*np.pi*185*st)*np.exp(-st*18)
+    eighth=np.mod(t,beat/2)
+    cm=(eighth<0.075)&((beat_index%2)==1)
+    if np.any(cm):
+        ct=eighth[cm]
+        motif=np.where((beat_index[cm]//2)%4==0,620.0,np.where((beat_index[cm]//2)%4==2,740.0,550.0))
+        bell=np.sin(2*np.pi*motif*ct)+0.45*np.sin(2*np.pi*motif*1.48*ct)
+        audio[cm]+=0.17*bell*np.exp(-ct*13)
+    bass=np.sin(2*np.pi*55.0*t+0.25*np.sin(2*np.pi*0.5*t))
+    audio+=0.13*bass
+    fade=min(0.025,duration/4)
+    if fade>0:
+        k=max(1,int(fade*sample_rate))
+        audio[:k]*=np.linspace(0,1,k,dtype=np.float32)
+        audio[-k:]*=np.linspace(1,0,k,dtype=np.float32)
+    peak=float(np.max(np.abs(audio))) or 1.0
+    pcm=(np.clip(audio*(0.88/peak),-1,1)*32767).astype("<i2")
+    with wave.open(str(path),"wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sample_rate); wf.writeframes(pcm.tobytes())
+
+
 def render(source, analysis, output, quality="cinema"):
     segs=analysis["segments"]
-    _,_,_,has_audio=probe(source)
-    audio_args=["-af","loudnorm=I=-16:TP=-1.5:LRA=11","-c:a","aac","-b:a","192k"] if has_audio else ["-an"]
     tmp=Path(tempfile.mkdtemp(prefix="eurovfx_"))
     pieces=[]
     try:
@@ -101,10 +141,14 @@ def render(source, analysis, output, quality="cinema"):
                 "vignette=PI/5,format=yuv420p")
             if quality=="cinema":
                 vf += ",hqdn3d=1.2:1.0:3:3"
-            run(["ffmpeg","-y","-ss",str(s["start"]),"-i",str(source),"-t",str(s["end"]-s["start"]),
-                 "-vf",vf,"-map","0:v:0","-map","0:a:0?"] + audio_args + [
+            seg_duration=float(s["end"]-s["start"])
+            music=tmp/f"phonk_{n:02d}.wav"
+            make_phonk(music,seg_duration,offset=float(s["start"]))
+            run(["ffmpeg","-y","-ss",str(s["start"]),"-i",str(source),"-i",str(music),
+                 "-t",str(seg_duration),"-vf",vf,"-map","0:v:0","-map","1:a:0",
+                 "-af","loudnorm=I=-14:TP=-1.0:LRA=9","-c:a","aac","-b:a","192k",
                  "-c:v","libx264","-preset","slow","-crf","17","-profile:v","high",
-                 "-pix_fmt","yuv420p","-movflags","+faststart",str(target)])
+                 "-pix_fmt","yuv420p","-shortest","-movflags","+faststart",str(target)])
             pieces.append(target)
         listing=tmp/"concat.txt"
         listing.write_text("".join(f"file '{p.as_posix()}'\n" for p in pieces),encoding="utf-8")
