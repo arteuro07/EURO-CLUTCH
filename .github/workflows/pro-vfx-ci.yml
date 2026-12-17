@@ -2,7 +2,7 @@ name: EURO CLUTCH PRO VFX — Engine Test
 on:
   pull_request:
     branches: [main]
-    paths: ["pro-vfx/**", ".github/workflows/pro-vfx-ci.yml", ".github/workflows/pro-vfx.yml"]
+    paths: ["pro-vfx/**", "src/**", "public/**", "wrangler.jsonc", "package.json", ".github/workflows/pro-vfx-ci.yml", ".github/workflows/pro-vfx.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Validate web runtime
+        run: node --check src/worker.js
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Install Python dependencies
