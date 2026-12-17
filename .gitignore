@@ -1,1 +1,7 @@
-app-debug.apk
+node_modules/
+.wrangler/
+.dev.vars
+.env
+*.mp4
+*.otio
+*.analysis.json
