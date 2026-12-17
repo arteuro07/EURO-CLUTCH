@@ -92,7 +92,7 @@ def render(source, analysis, output, quality="cinema"):
                 "eq=contrast=1.12:saturation=1.28:brightness=0.015:gamma=0.98,"
                 "unsharp=5:5:0.65:3:3:0.25,"
                 "split[base][edge];"
-                "[edge]edgedetect=low=0.08:high=0.22,negate,"
+                "[edge]edgedetect=low=0.08:high=0.22,format=rgba,"
                 "colorchannelmixer=rr=0.10:gg=0.80:bb=1.0:aa=0.20[neon];"
                 "[base][neon]blend=all_mode=screen:all_opacity=0.30,"
                 "vignette=PI/5,format=yuv420p")
