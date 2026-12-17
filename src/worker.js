@@ -25,16 +25,26 @@ export default {async fetch(request,env){
   if(!request.body)return json({error:"Corps du fichier absent"},400);
   const id=crypto.randomUUID();let stage="receiving";
   try{
+   const rawLength=request.headers.get("content-length");
    let received=0;
-   const guardedBody=request.body.pipeThrough(new TransformStream({
-    transform(chunk,controller){
-     received+=chunk.byteLength;
-     if(received>MAX_UPLOAD_BYTES)throw new Error("Vidéo supérieure à la limite de 80 Mo");
-     controller.enqueue(chunk);
-    }
-   }));
    stage="storing";
-   await env.MEDIA.put("jobs/"+id+"/source.mp4",guardedBody,{httpMetadata:{contentType:"video/mp4"}});
+   if(rawLength!==null&&Number.isSafeInteger(Number(rawLength))&&Number(rawLength)>0){
+    const expected=Number(rawLength);
+    if(expected>MAX_UPLOAD_BYTES)throw new Error("Vidéo supérieure à la limite de 80 Mo");
+    const fixed=new FixedLengthStream(expected);
+    const putPromise=env.MEDIA.put("jobs/"+id+"/source.mp4",fixed.readable,{httpMetadata:{contentType:"video/mp4"}});
+    await Promise.all([
+     request.body.pipeTo(fixed.writable),
+     putPromise
+    ]);
+    received=expected;
+   }else{
+    const buffer=await request.arrayBuffer();
+    received=buffer.byteLength;
+    if(received>MAX_UPLOAD_BYTES)throw new Error("Vidéo supérieure à la limite de 80 Mo");
+    if(received===0)throw new Error("Fichier vidéo vide");
+    await env.MEDIA.put("jobs/"+id+"/source.mp4",buffer,{httpMetadata:{contentType:"video/mp4"}});
+   }
    stage="status";
    await setStatus(env,id,{status:"queued",filename:safeFilename(request.headers.get("x-file-name")),source_bytes:received});
    stage="dispatch";
