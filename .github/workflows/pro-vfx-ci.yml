@@ -1,0 +1,42 @@
+name: EURO CLUTCH PRO VFX — Engine Test
+
+on:
+  push:
+    branches: [feature/pro-vfx-cinema]
+    paths:
+      - "pro-vfx/**"
+      - ".github/workflows/pro-vfx-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install media tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install Python dependencies
+        run: pip install -r pro-vfx/requirements.txt
+      - name: Generate synthetic gameplay sample
+        run: |
+          ffmpeg -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=9" \
+            -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=9" \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac test-gameplay.mp4
+      - name: Execute full VFX pipeline
+        run: |
+          python -m py_compile pro-vfx/pro_vfx.py
+          python pro-vfx/pro_vfx.py --input test-gameplay.mp4 --output test-output.mp4 --quality cinema
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,codec_name -of json test-output.mp4
+      - name: Verify vertical export
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          raw=subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height","-of","json","test-output.mp4"])
+          v=json.loads(raw)["streams"][0]
+          assert v["width"] == 1080 and v["height"] == 1920, v
+          print("PASS: rendu vertical 1080x1920")
+          PY
