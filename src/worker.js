@@ -7,9 +7,10 @@ export default {async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
  if(path.startsWith("/internal/")){
   if(!env.RENDER_SECRET||request.headers.get("authorization")!=="Bearer "+env.RENDER_SECRET)return json({error:"Unauthorized"},401);
-  const m=path.match(/^\/internal\/jobs\/([a-f0-9-]{36})\/(source|result|failed)$/);if(!m)return json({error:"Not found"},404);const [,id,action]=m;
+  const m=path.match(/^\/internal\/jobs\/([a-f0-9-]{36})\/(source|result|failed|processing)$/);if(!m)return json({error:"Not found"},404);const [,id,action]=m;
   if(action==="source"&&request.method==="GET"){const o=await env.MEDIA.get("jobs/"+id+"/source.mp4");return o?new Response(o.body,{headers:{"content-type":"video/mp4","content-length":String(o.size)}}):json({error:"Source missing"},404);}
   if(action==="result"&&request.method==="POST"){const len=Number(request.headers.get("content-length")||0);if(!len||len>90*1024*1024)return json({error:"Output must be <= 90 MB"},413);await env.MEDIA.put("jobs/"+id+"/result.mp4",request.body,{httpMetadata:{contentType:"video/mp4"}});const o=await env.MEDIA.head("jobs/"+id+"/result.mp4");await setStatus(env,id,{status:"done",output_bytes:o?.size||len});return json({ok:true});}
+  if(action==="processing"&&request.method==="POST"){await setStatus(env,id,{status:"processing"});return json({ok:true});}
   if(action==="failed"&&request.method==="POST"){const body=await request.json().catch(()=>({}));await setStatus(env,id,{status:"failed",error:String(body.error||"Render failed").slice(0,500)});return json({ok:true});}
   return json({error:"Method not allowed"},405);
  }
