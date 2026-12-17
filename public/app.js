@@ -15,25 +15,32 @@ drop.addEventListener("drop",e=>setFile(e.dataTransfer.files[0]));
 function uploadWithProgress(blob){
  return new Promise((resolve,reject)=>{
   const xhr=new XMLHttpRequest();uploadRequest=xhr;
-  xhr.open("POST","/api/upload",true);
-  xhr.setRequestHeader("Content-Type",selected.type||"video/mp4");
-  xhr.setRequestHeader("X-File-Name",encodeURIComponent(selected.name));
+  xhr.timeout=180000;
+  xhr.upload.addEventListener("loadstart",()=>{
+   bar.style.width="5%";
+   statusText.textContent="Connexion établie · démarrage du transfert…";
+  });
   xhr.upload.addEventListener("progress",e=>{
    if(e.lengthComputable){
     const pct=Math.min(90,Math.round(e.loaded/e.total*90));
     bar.style.width=Math.max(8,pct)+"%";
-    statusText.textContent="Transfert vers Cloudflare R2… "+Math.round(e.loaded/1048576)+" / "+Math.round(e.total/1048576)+" Mo";
+    statusText.textContent="Transfert vers Cloudflare R2… "+(e.loaded/1048576).toFixed(2)+" / "+(e.total/1048576).toFixed(2)+" Mo";
    }
   });
+  xhr.addEventListener("loadstart",()=>{statusText.textContent="Requête envoyée · attente de Cloudflare…";});
   xhr.addEventListener("load",()=>{
    uploadRequest=null;
    let data={};try{data=JSON.parse(xhr.responseText||"{}")}catch{}
    if(xhr.status>=200&&xhr.status<300)resolve(data);
    else reject(new Error(data.error||("Erreur HTTP "+xhr.status+(xhr.statusText?" — "+xhr.statusText:""))));
   });
-  xhr.addEventListener("error",()=>{uploadRequest=null;reject(new Error("Connexion interrompue pendant l’envoi. Vérifie le réseau puis réessaie. Le serveur n’a pas renvoyé de réponse HTTP."))});
-  xhr.addEventListener("timeout",()=>{uploadRequest=null;reject(new Error("Délai d’envoi dépassé. Réessaie avec une connexion plus stable."))});
+  xhr.addEventListener("error",()=>{uploadRequest=null;reject(new Error("Échec réseau navigateur (HTTP "+xhr.status+", readyState "+xhr.readyState+"). Aucune réponse exploitable de /api/upload."))});
+  xhr.addEventListener("timeout",()=>{uploadRequest=null;reject(new Error("Délai d’envoi dépassé après 180 secondes."))});
   xhr.addEventListener("abort",()=>{uploadRequest=null;reject(new Error("Envoi annulé."))});
+  xhr.open("POST","/api/upload",true);
+  xhr.setRequestHeader("Content-Type",selected.type||"video/mp4");
+  xhr.setRequestHeader("X-File-Name",encodeURIComponent(selected.name));
+  statusText.textContent="Envoi de la requête vers Cloudflare…";
   xhr.send(blob);
  });
 }
