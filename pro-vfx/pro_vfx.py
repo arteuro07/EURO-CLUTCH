@@ -16,10 +16,11 @@ def probe(path):
     raw = run(["ffprobe","-v","error","-show_entries","format=duration:stream=codec_type,width,height,r_frame_rate","-of","json",str(path)])
     d=json.loads(raw); duration=float(d["format"]["duration"])
     v=next((s for s in d["streams"] if s["codec_type"]=="video"),{})
-    return duration,int(v.get("width",0)),int(v.get("height",0))
+    has_audio=any(s["codec_type"]=="audio" for s in d["streams"])
+    return duration,int(v.get("width",0)),int(v.get("height",0)),has_audio
 
 def analyse(path, sample_fps=3):
-    duration,w,h=probe(path)
+    duration,w,h,_=probe(path)
     cap=cv2.VideoCapture(str(path))
     fps=cap.get(cv2.CAP_PROP_FPS) or 30
     step=max(1,int(fps/sample_fps))
@@ -80,6 +81,8 @@ def analyse(path, sample_fps=3):
 
 def render(source, analysis, output, quality="cinema"):
     segs=analysis["segments"]
+    _,_,_,has_audio=probe(source)
+    audio_args=["-af","loudnorm=I=-16:TP=-1.5:LRA=11","-c:a","aac","-b:a","192k"] if has_audio else ["-an"]
     tmp=Path(tempfile.mkdtemp(prefix="eurovfx_"))
     pieces=[]
     try:
@@ -99,9 +102,9 @@ def render(source, analysis, output, quality="cinema"):
             if quality=="cinema":
                 vf += ",hqdn3d=1.2:1.0:3:3"
             run(["ffmpeg","-y","-ss",str(s["start"]),"-i",str(source),"-t",str(s["end"]-s["start"]),
-                 "-vf",vf,"-af","loudnorm=I=-16:TP=-1.5:LRA=11",
+                 "-vf",vf,"-map","0:v:0","-map","0:a:0?"] + audio_args + [
                  "-c:v","libx264","-preset","slow","-crf","17","-profile:v","high",
-                 "-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",str(target)])
+                 "-pix_fmt","yuv420p","-movflags","+faststart",str(target)])
             pieces.append(target)
         listing=tmp/"concat.txt"
         listing.write_text("".join(f"file '{p.as_posix()}'\n" for p in pieces),encoding="utf-8")
