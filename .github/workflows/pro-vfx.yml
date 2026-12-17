@@ -61,8 +61,11 @@ jobs:
           print(f"Gameplay téléchargé: {total/1024/1024:.1f} MiB")
           PY
 
-      - name: Validate input
-        run: ffprobe -v error -show_entries format=duration -of default=nw=1 gameplay.mp4
+      - name: Validate engine syntax and input
+        run: |
+          python -m py_compile pro-vfx/pro_vfx.py
+          ffmpeg -hide_banner -filters | grep -E "edgedetect|blend|vignette" 
+          ffprobe -v error -show_entries format=duration -of default=nw=1 gameplay.mp4
 
       - name: Run cinematic VFX engine
         run: |
